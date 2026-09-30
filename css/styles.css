@@ -302,7 +302,81 @@ svg{width:100%;height:100%;display:block;fill:none;stroke:currentColor;stroke-wi
   100%{opacity:.5;transform:translate(-50%,-50%) scale(1)}
 }
 
-/* ---------- readout ---------- */
+/* ==========================================================
+   DADO 3D (cubo CSS) - opcional, se activa con data-cube="on"
+   ========================================================== */
+
+/* El recorte de .table (overflow:hidden) aplana preserve-3d, asi que
+   en modo cubo la mesa deja de recortar y el recorte pasa a los
+   destellos, que son los unicos que se salian de los bordes. */
+html[data-cube="on"] .table{overflow:visible}
+html[data-cube="on"] .sparkles{overflow:hidden;border-radius:26px}
+
+html[data-cube="on"] .die-slot{
+  perspective:calc(var(--die) * 3.4);
+  perspective-origin:50% 42%;
+}
+
+html[data-cube="on"] .die{
+  position:relative;
+  transform-style:preserve-3d;
+  background:none;
+  box-shadow:none;
+  animation:none;
+  will-change:transform;
+}
+html[data-cube="on"] .die.rolling{animation:none}
+html[data-cube="on"] .die.rolling ~ .die-shadow{animation:shadowJump 1000ms cubic-bezier(.32,.62,.3,1) forwards}
+
+/* Las 6 caras. inset:0 + translateZ(50%) las coloca en las 6
+   direcciones del cubo. Cara opuesta = 7 (1-6, 2-5, 3-4). */
+html[data-cube="on"] .die-face{
+  position:absolute;
+  inset:0;
+  border-radius:24%;
+  backface-visibility:hidden;
+  -webkit-backface-visibility:hidden;
+  background:linear-gradient(152deg,var(--ivory) 0%,var(--ivory2) 78%,#c9bda0 100%);
+  box-shadow:
+    0 0 0 1px rgba(0,0,0,.4),
+    0 0 0 1px rgba(255,255,255,.28) inset,
+    0 0 34px -10px var(--die-glow);
+}
+html[data-cube="on"] .die-face[data-face="1"]{transform:translateZ(calc(var(--die) / 2))}
+html[data-cube="on"] .die-face[data-face="2"]{transform:rotateY(90deg) translateZ(calc(var(--die) / 2))}
+html[data-cube="on"] .die-face[data-face="3"]{transform:rotateX(-90deg) translateZ(calc(var(--die) / 2))}
+html[data-cube="on"] .die-face[data-face="4"]{transform:rotateX(90deg) translateZ(calc(var(--die) / 2))}
+html[data-cube="on"] .die-face[data-face="5"]{transform:rotateY(-90deg) translateZ(calc(var(--die) / 2))}
+html[data-cube="on"] .die-face[data-face="6"]{transform:rotateY(180deg) translateZ(calc(var(--die) / 2))}
+
+/* Los pips se reparten como el dado plano; dentro de la cara 3D
+   mantienen su rejilla de 3x3 con el sangrado equivalente. */
+html[data-cube="on"] .die-face{
+  padding:9%;
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  grid-template-rows:repeat(3,1fr);
+}
+
+html[data-cube="on"] .die.rolling{
+  animation:tumble3d var(--dur,1000ms) cubic-bezier(.32,.62,.3,1) forwards;
+}
+
+/* --px/--py = angulo en reposo anterior.
+   --bx/--by = angulo base de la cara que debe quedar arriba.
+   Los +720 son dos vueltas completas: el dado gira de mas y aun asi
+   aterriza exactamente en la cara sorteada. */
+@keyframes tumble3d{
+  0%{transform:scale(1) rotateX(calc(var(--px,0) * 1deg)) rotateY(calc(var(--py,0) * 1deg))}
+  60%{transform:scale(1) rotateX(calc(var(--bx) * 1deg + 600deg)) rotateY(calc(var(--by) * 1deg + 660deg))}
+  82%{transform:scale(1.08,.9) rotateX(calc(var(--bx) * 1deg + 738deg)) rotateY(calc(var(--by) * 1deg + 721deg))}
+  90%{transform:scale(.97,1.05) rotateX(calc(var(--bx) * 1deg + 716deg)) rotateY(calc(var(--by) * 1deg + 719deg))}
+  100%{transform:scale(1) rotateX(calc(var(--bx) * 1deg + 720deg)) rotateY(calc(var(--by) * 1deg + 720deg))}
+}
+
+html[data-cube="on"] .icon-btn#btnCube[aria-pressed="true"]{color:var(--gold2);border-color:rgba(230,196,119,.5);background:linear-gradient(180deg,var(--surface2),var(--surface))}
+html[data-cube="on"] .icon-btn#btnCube[aria-pressed="true"] svg{filter:drop-shadow(0 0 6px var(--gold))}
+
 .readout{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:1px;text-align:center}
 .readout-label{font-family:var(--mono);font-size:10px;letter-spacing:.36em;text-transform:uppercase;color:var(--txt3)}
 .readout-total{

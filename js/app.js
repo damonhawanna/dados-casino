@@ -16,6 +16,7 @@
     metaTheme: $('metaTheme'),
     netState: $('netState'),
     btnSound: $('btnSound'),
+  btnCube: $('btnCube'),
     btnInstall: $('btnInstall'),
     btnTheme: $('btnTheme'),
     btnRoll: $('btnRoll'),
@@ -41,23 +42,46 @@
       slot: slot,
       die: slot.querySelector('.die'),
       pips: [],
+      faces: [],
+      px: 0,
+      py: 0,
       value: null
     };
   });
   slots.forEach(function (s) {
+    var first = s.die.querySelector('.die-face');
+    first.dataset.face = '1';
     for (var i = 1; i <= 9; i++) {
       var pip = document.createElement('span');
       pip.className = 'pip';
       pip.dataset.i = String(i);
-      s.die.querySelector('.die-face').appendChild(pip);
+      first.appendChild(pip);
       s.pips.push(pip);
     }
+    // Las caras 2..6 del cubo se crean aqui, pero en modo 2D estan
+    // ocultas por CSS. Sus pips son fijos (un dado real no cambia
+    // de cara al girar): cada una lleva su propio numero.
+    for (var n = 2; n <= 6; n++) {
+      var face = document.createElement('div');
+      face.className = 'die-face';
+      face.dataset.face = String(n);
+      var on = FACE[n] || [];
+      for (var j = 1; j <= 9; j++) {
+        var fp = document.createElement('span');
+        fp.className = 'pip' + (on.indexOf(j) > -1 ? ' on' : '');
+        face.appendChild(fp);
+      }
+      s.die.appendChild(face);
+      s.faces.push(face);
+    }
+    s.faces.unshift(first);
   });
 
   var state = {
     mode: 'two',
     theme: 'noche',
     sound: true,
+    cube: false,
     rolling: false,
     total: 0,
     history: [],
@@ -76,6 +100,7 @@
     if (data.mode === 'one' || data.mode === 'two') state.mode = data.mode;
     if (THEMES.indexOf(data.theme) > -1) state.theme = data.theme;
     if (typeof data.sound === 'boolean') state.sound = data.sound;
+    if (typeof data.cube === 'boolean') state.cube = data.cube;
     if (Array.isArray(data.history)) state.history = data.history.slice(0, HISTORY_MAX);
     if (data.counts && typeof data.counts === 'object') state.counts = data.counts;
     if (typeof data.rolls === 'number') state.rolls = data.rolls;
@@ -91,6 +116,7 @@
         mode: state.mode,
         theme: state.theme,
         sound: state.sound,
+        cube: state.cube,
         history: state.history,
         counts: state.counts,
         rolls: state.rolls,
@@ -193,6 +219,35 @@
     });
   }
 
+  /* ---------- cubo 3D ----------
+     El cubo tiene 6 caras fijas: la cara 1 mira al frente (+Z) y las
+     demas se colocan girando el cubo. Para dejar la cara N mirando
+     al espectador hay queUndo una rotacion que cancele el giro con el
+     que se coloco esa cara. De ahi salen los angulos de BASE. */
+  var CUBE_BASE = { 1: [0, 0], 2: [0, -90], 3: [90, 0], 4: [-90, 0], 5: [0, 90], 6: [180, 0] };
+
+  function cubeRest(s) {
+    s.die.style.transform =
+      'scale(1) rotateX(' + (s.px || 0) + 'deg) rotateY(' + (s.py || 0) + 'deg)';
+  }
+
+  function setCubeFace(s, value) {
+    s.value = value;
+    // La cara 1 es a la vez la cara 2D y la cara frontal del cubo,
+    // asi que sus pips siguen al valor. Las caras 2..6 son fijas,
+    // como en un dado real, y ya se pintaron al construir el cubo.
+    setFace(s, value);
+    var base = CUBE_BASE[value] || CUBE_BASE[1];
+    s.px = base[0];
+    s.py = base[1];
+    s.die.style.setProperty('--px', base[0]);
+    s.die.style.setProperty('--py', base[1]);
+    s.die.style.setProperty('--bx', base[0]);
+    s.die.style.setProperty('--by', base[1]);
+    s.die.style.transform =
+      'scale(1) rotateX(' + base[0] + 'deg) rotateY(' + base[1] + 'deg)';
+  }
+
   function activeCount() { return state.mode === 'one' ? 1 : 2; }
   function range() { return state.mode === 'one' ? [1, 2, 3, 4, 5, 6] : [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; }
   function d() { return Math.floor(Math.random() * 6) + 1; }
@@ -290,6 +345,15 @@
         var delay = index * stagger;
         s.die.style.animationDelay = delay + 'ms';
         s.die.classList.remove('landed');
+
+        if (state.cube) {
+          // El cubo recibe su angulo final antes de arrancar: la
+          // animacion va a acabar justo ahi, con dos vueltas de mas.
+          var base = CUBE_BASE[value] || CUBE_BASE[1];
+          s.die.style.setProperty('--bx', base[0]);
+          s.die.style.setProperty('--by', base[1]);
+          s.die.style.setProperty('--dur', duration + 'ms');
+        }
         s.die.classList.add('rolling');
 
         var iv = null;
@@ -301,11 +365,15 @@
           clearInterval(iv);
           s.die.classList.remove('rolling');
           s.die.style.animationDelay = '';
-          setFace(s, value);
-          s.die.classList.add('landed');
+          if (state.cube) {
+            setCubeFace(s, value);
+          } else {
+            setFace(s, value);
+            s.die.classList.add('landed');
+            setTimeout(function () { s.die.classList.remove('landed'); }, 440);
+          }
           clack(0.85 + index * 0.18, 0.3);
           vibrate(index === n - 1 ? [10, 40, 12] : 8);
-          setTimeout(function () { s.die.classList.remove('landed'); }, 440);
         }, delay + duration));
       })(k, list[k]);
     }
@@ -473,6 +541,34 @@
     save();
   }
 
+  function setCube(on) {
+    state.cube = !!on;
+    el.root.dataset.cube = state.cube ? 'on' : 'off';
+    el.btnCube.setAttribute('aria-pressed', state.cube ? 'true' : 'false');
+    el.btnCube.title = state.cube ? 'Dado 3D: activado' : 'Dado 3D: desactivado';
+    slots.forEach(function (s) {
+      if (state.cube) {
+        setCubeFace(s, s.value || 1);
+      } else {
+        s.die.style.transform = '';
+        s.die.style.removeProperty('--px');
+        s.die.style.removeProperty('--py');
+        s.die.style.removeProperty('--bx');
+        s.die.style.removeProperty('--by');
+        s.die.style.removeProperty('--dur');
+        setFace(s, s.value || 1);
+      }
+    });
+    if (state.rolling) return;
+    paintTotal(0, false);
+    el.detail.textContent = 'Lanza para empezar';
+    el.detail.classList.remove('hot');
+    el.flash.classList.remove('show');
+    renderHistory();
+    renderStats();
+    save();
+  }
+
   function reset() {
     if (state.rolling) return;
     state.history = [];
@@ -537,6 +633,10 @@
     setSound(!state.sound);
     if (state.sound) clack(1.2, 0.2);
   });
+  el.btnCube.addEventListener('click', function () {
+    setCube(!state.cube);
+    if (state.sound) clack(1.1, 0.14);
+  });
 
   el.switchEl.addEventListener('click', function (e) {
     var b = e.target.closest('.switch-btn');
@@ -580,6 +680,7 @@
   if (q === 'one' || q === 'two') state.mode = q;
   setTheme(state.theme);
   setSound(state.sound);
+  setCube(state.cube);
   applyMode();
   paintNet();
 
